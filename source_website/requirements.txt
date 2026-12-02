@@ -1,0 +1,5 @@
+streamlit>=1.50
+azure-identity>=1.15
+azure-storage-file-datalake>=12.14
+azure-eventhub>=5.11
+python-dotenv>=1.0

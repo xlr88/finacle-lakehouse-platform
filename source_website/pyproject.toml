@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# Only the shared, stdlib-only package is installable.
+# Lets Databricks do:  %pip install git+https://github.com/<you>/finacle-source-website.git
+[project]
+name = "finacle-datagen"
+version = "0.1.0"
+description = "Synthetic Finacle source data (batch files + streaming events) with production-style data issues"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["datagen"]

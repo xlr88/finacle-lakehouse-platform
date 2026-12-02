@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets — never commit
+.env
+*.env
+!.env.example
+
+# Local generator output / dry-run streams
+output/
+source_website/output/
+
+# Databricks / IDE / OS
+.databricks/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
