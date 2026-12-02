@@ -1,0 +1,25 @@
+mkdir -p .github/workflows
+cat > .github/workflows/tests.yml << 'EOF'
+name: unit-tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  silver-dq-rules:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: batch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements-dev.txt
+      - run: pytest
+EOF
