@@ -38,7 +38,7 @@ def _blank_to_null(col_name: str):
     return F.when(trimmed == "", F.lit(None)).otherwise(trimmed)
 
 
-# ----------------------------------------------------------------------------- transactions
+# ---------------------------transactions-------------------------------------------------- 
 def standardise_transactions(df: DataFrame) -> DataFrame:
     """Fix values that are wrong in format but right in meaning ('  C1001 ' -> 'C1001', 'upi' -> 'UPI')."""
     for c in TXN_ID_COLUMNS:
@@ -107,7 +107,7 @@ def flag_orphans(txn_df: DataFrame, customers_df: DataFrame, accounts_df: DataFr
             .drop("_cust_key", "_acct_key"))
 
 
-# ----------------------------------------------------------------------------- masters
+# -----------------------------masters------------------------------------------------ 
 def clean_master(df: DataFrame, key: str, order_by: str = "ingestion_timestamp") -> DataFrame:
     """Trim every string column, drop rows with no business key, keep one row per key."""
     for c, dtype in df.dtypes:

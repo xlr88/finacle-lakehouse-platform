@@ -4,18 +4,22 @@ SCD Type 2 change detection for the Gold dimensions (dim_customer, dim_account).
 scd2_changes() compares today's cleaned Silver snapshot with the CURRENT dimension rows and returns
 one DataFrame of changes, each row tagged with scd_action:
 
-  INSERT_NEW   key never seen before          -> new row, new surrogate key, effective_from = 1900-01-01
+  INSERT_NEW   key never seen before          -> new row, effective_from = 1900-01-01
   EXPIRE       tracked attributes changed     -> close the old version (effective_to = date - 1, is_current = false)
-  NEW_VERSION  (pairs with EXPIRE)            -> new row, new surrogate key, effective_from = date
+  NEW_VERSION  (pairs with EXPIRE)            -> new row, effective_from = date
   CORRECT      changed again on the SAME date -> overwrite that day's version in place (keeps re-runs idempotent)
 
 Unchanged keys produce nothing. The notebook applies the result with ONE atomic Delta MERGE on the surrogate key.
+
+Surrogate keys: new rows (INSERT_NEW / NEW_VERSION) come back with sk = NULL. The dimension table declares the
+surrogate key as a Delta IDENTITY column, so Delta assigns keys on insert, in parallel, at any volume.
+EXPIRE / CORRECT rows carry their existing sk, so they match the target row in the MERGE.
 Pure DataFrame logic (no I/O) so every case is unit tested in batch/tests/test_scd2.py.
 """
 
 from datetime import date, timedelta
 
-from pyspark.sql import DataFrame, Window
+from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 LOW_DATE = date(1900, 1, 1)      # first known version of a key is valid "from the beginning"
@@ -35,8 +39,8 @@ def dim_columns(sk_col: str, key: str, tracked: list) -> list:
 
 
 def scd2_changes(current_dim: DataFrame, snapshot: DataFrame, key: str, tracked: list,
-                 sk_col: str, effective_date: date, start_sk: int) -> DataFrame:
-    """Return the SCD2 change set (dimension columns + scd_action). New surrogate keys start at start_sk + 1."""
+                 sk_col: str, effective_date: date) -> DataFrame:
+    """Return the SCD2 change set (dimension columns + scd_action). New rows have sk = NULL (identity assigns it)."""
     cols = dim_columns(sk_col, key, tracked)
     eff = F.lit(effective_date).cast("date")
     day_before = F.lit(effective_date - timedelta(days=1)).cast("date")
@@ -49,7 +53,7 @@ def scd2_changes(current_dim: DataFrame, snapshot: DataFrame, key: str, tracked:
     changed = F.col(f"c.{sk_col}").isNotNull() & (F.col("s.record_hash") != F.col("c.record_hash"))
     same_day = F.col("c.effective_from") == eff
 
-    def from_snapshot(df, eff_from, action):           # brand-new row (sk assigned below)
+    def from_snapshot(df, eff_from, action):           # brand-new row: sk NULL -> Delta identity assigns it
         return df.select(F.lit(None).cast("bigint").alias(sk_col), F.col(f"s.{key}").alias(key),
                          *[F.col(f"s.{c}").alias(c) for c in tracked], F.col("s.record_hash").alias("record_hash"),
                          eff_from.alias("effective_from"), F.lit(HIGH_DATE).cast("date").alias("effective_to"),
@@ -68,8 +72,5 @@ def scd2_changes(current_dim: DataFrame, snapshot: DataFrame, key: str, tracked:
         F.col("c.effective_from").alias("effective_from"), F.lit(HIGH_DATE).cast("date").alias("effective_to"),
         F.lit(True).alias("is_current"), F.lit("CORRECT").alias("scd_action"))
 
-    # Surrogate keys for new rows continue from the current max, in a deterministic order (by business key)
-    new_rows = inserts.unionByName(new_versions)
-    new_rows = new_rows.withColumn(sk_col, (F.lit(start_sk) + F.row_number().over(Window.orderBy(key))).cast("bigint"))
-
-    return new_rows.unionByName(expires).unionByName(corrections).select(*cols, "scd_action")
+    return (inserts.unionByName(new_versions).unionByName(expires).unionByName(corrections)
+            .select(*cols, "scd_action"))
