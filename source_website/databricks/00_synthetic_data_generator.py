@@ -72,6 +72,7 @@ if not cfg["enabled"]:
     summary = {"processing_date": processing_date.isoformat(), "status": "SKIPPED",
                "reason": "enabled = false in control file", "control_source": control_source}
     print(json.dumps(summary, indent=2))
+    dbutils.jobs.taskValues.set(key="status", value="SKIPPED")
     dbutils.notebook.exit(json.dumps(summary))
 
 # COMMAND ----------
@@ -128,4 +129,6 @@ summary = {
     "landing": {name: status for name, status, _ in report},
 }
 print(json.dumps(summary, indent=2))
+dbutils.jobs.taskValues.set(key="status", value="SUCCESS")
+dbutils.jobs.taskValues.set(key="rows_generated", value=counts["data_rows_written"])
 dbutils.notebook.exit(json.dumps(summary))
